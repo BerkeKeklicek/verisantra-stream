@@ -89,8 +89,15 @@ Replay, `odds/YYYY/MM/DD/HHMM.parquet` ve `events/YYYY/MM/DD/HHMM.parquet` düze
 arşivi okur. Arşivi `data/` altına koyup şunu çalıştır:
 
 ```bash
-docker compose run --rm replay python -m vs_producer.replay --src /data/<arsiv-klasoru> --speed 600
+docker compose --profile replay run --rm replay python -m vs_producer.replay --src /data/<arsiv-klasoru> --speed 3600
 ```
+
+> Windows'ta **Git Bash** kullanıyorsan komutun başına `MSYS_NO_PATHCONV=1` ekle. Yoksa Git Bash
+> `/data/...` yolunu Windows yoluna çevirir ve replay boş bir klasör okur. PowerShell ve cmd'de
+> bu sorun yok.
+
+Önceki veriyle karışmasın diye oynatmadan önce `docker compose --profile replay down -v` ile
+veritabanını, Kafka'yı ve Spark checkpoint'lerini sıfırlayabilirsin.
 
 ## Testler
 
