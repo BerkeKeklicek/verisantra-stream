@@ -2,51 +2,79 @@
 
 # VeriSantra Stream
 
-**Real-time betting-odds monitoring pipeline**
-Kafka · PySpark Structured Streaming · Parquet data lake · PostgreSQL · Streamlit
+**İddaa oranlarını gerçek zamanlı izleyen ve sert oran hareketlerini anında yakalayan veri akışı sistemi**
+
+Kafka · PySpark Structured Streaming · Parquet veri gölü · PostgreSQL · Streamlit
 
 ![Python](https://img.shields.io/badge/Python-3.11%20%7C%203.12-3776AB?logo=python&logoColor=white)
 ![Kafka](https://img.shields.io/badge/Apache%20Kafka-3.9%20KRaft-231F20?logo=apachekafka&logoColor=white)
 ![Spark](https://img.shields.io/badge/Apache%20Spark-3.5%20Structured%20Streaming-E25A1C?logo=apachespark&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)
-![Docker](https://img.shields.io/badge/Docker%20Compose-one%20command-2496ED?logo=docker&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-17%20passing-brightgreen)
+![Docker](https://img.shields.io/badge/Docker%20Compose-tek%20komut-2496ED?logo=docker&logoColor=white)
+![Testler](https://img.shields.io/badge/testler-17%20ge%C3%A7iyor-brightgreen)
+![Lisans](https://img.shields.io/badge/lisans-MIT-blue)
 
-[Overview](#overview) · [Architecture](#architecture) · [Quick start](#quick-start) · [How it works](#how-it-works) · [Results](#results-on-real-data) · [Türkçe mimari anlatımı](docs/MIMARI.md)
+[Ne işe yarar?](#ne-işe-yarar) · [Mimari](#mimari) · [Hızlı başlangıç](#hızlı-başlangıç) · [Nasıl çalışır?](#nasıl-çalışır) · [Gerçek veri sonuçları](#gerçek-veriyle-sonuçlar) · [Ayrıntılı rehber](docs/MIMARI.md)
 
-![Dashboard](docs/images/dashboard.png)
+![Panel](docs/images/dashboard.png)
 
 </div>
 
-## Overview
+## Ne işe yarar?
 
-When a pre-match price collapses from 2.10 to 1.75 forty minutes before kick-off, the market
-usually knows something: a line-up leak, an injury, a late team-news update. Hourly snapshots miss
-that moment. A stream does not.
+Bir bahis oranı aslında piyasanın bir tahminidir: oran 2,00 ise piyasa o sonuca yaklaşık %50
+ihtimal veriyor demektir. Maç öncesinde oranlar sürekli değişir. Çoğu değişim küçüktür, ama bazen
+bir oran birkaç dakika içinde sert oynar. Örneğin maça 40 dakika kala 2,10'dan 1,75'e düşer.
+Bu genelde sahadan gelen bir haberin işaretidir: kadro açıklanmıştır, bir yıldız oyuncu
+yedektir ya da bir sakatlık duyulmuştur.
 
-VeriSantra Stream ingests the pre-match bulletin of a Turkish bookmaker (Nesine / İddaa), tracks
-the opening price and every change of each betting outcome **with stateful stream processing**,
-raises an alert when the market's opinion moves sharply, and serves the results through a Parquet
-data lake, a PostgreSQL serving layer and a live dashboard.
+Oranları saatte bir kontrol eden bir sistem bu anı kaçırır. **VeriSantra Stream oranları sürekli
+akan bir veri olarak işler ve önemli bir hareket olduğu anda yakalar.**
 
-**Highlights**
+**Kısaca ne yapıyor?**
 
-- **Stateful streaming**: per-outcome state with `applyInPandasWithState`, RocksDB state store and event-time timeouts
-- **Two-stage pipeline joined by a Kafka topic**: change detection and windowed analytics scale and restart independently
-- **Event-time windows with watermarks** for market-activity aggregates
-- **Medallion data lake** (bronze / silver / gold) in Parquet, partitioned by day and market
-- **Idempotent serving layer**: every PostgreSQL write is an upsert or `ON CONFLICT DO NOTHING`, so replayed micro-batches never duplicate rows
-- **Signal over noise**: alerts measured in implied-probability points, league filter, suspended-market handling (see [design decisions](#design-decisions))
-- **Runs anywhere in one command**: a deterministic synthetic data generator means no API keys, accounts or scraping are needed for the demo
-- **Testable without a cluster**: the streaming logic is a pure pandas function covered by unit tests
+- 📡 İddaa (Nesine) maç öncesi bültenini sürekli izler.
+- 🧠 Her bahis seçeneğinin açılış oranını ve bütün değişimlerini hafızasında tutar.
+- 🚨 Piyasanın bir sonuca bakışı ciddi şekilde değiştiğinde **uyarı** üretir. Örneğin favorinin
+  kazanma ihtimali maça yarım saat kala 10 puan düşerse.
+- 📊 Sonuçları canlı bir panelde gösterir. Her maçın oran geçmişini grafikle sunar.
+- 🗄️ Bütün geçmişi analiz için bir veri gölünde (Parquet) ve bir veritabanında (PostgreSQL) saklar.
 
-## Architecture
+**Kimin işine yarar?**
+
+- **Maç analizi yapan içerik üreticileri:** "Maça 30 dakika kala oran çöktü" gibi anları
+  kaçırmadan yakalamak ve içerik haline getirmek için.
+- **Tahmin modeli geliştirenler:** Piyasanın hangi bilgiye ne zaman tepki verdiğini görmek ve
+  modelini oran hareketleriyle kıyaslamak için.
+- **Veri mühendisliği öğrenenler:** Kafka, Spark Structured Streaming, Parquet ve PostgreSQL'in
+  gerçek bir problem üzerinde birlikte nasıl çalıştığını görmek için uçtan uca, çalışan bir örnek.
+
+> Bu proje bir bahis tavsiye servisi değildir. Oran hareketlerini veri olarak inceler.
+
+## Öne çıkan özellikler
+
+- **Durum tutan (stateful) akış işleme:** Her bahis seçeneği için `applyInPandasWithState`,
+  RocksDB state store ve event-time timeout.
+- **Kafka ile birbirine bağlanan iki aşama:** Değişim tespiti ve pencereli analiz birbirinden
+  bağımsız ölçeklenir ve yeniden başlatılabilir.
+- **Watermark'lı event-time pencereler:** 15 dakikalık piyasa hareketliliği özetleri.
+- **Medallion veri gölü:** Bronze, silver ve gold katmanları, gün ve pazara göre bölümlenmiş Parquet.
+- **Idempotent yazım:** Bütün PostgreSQL yazımları upsert ya da `ON CONFLICT DO NOTHING`. Spark
+  bir micro-batch'i yeniden çalıştırsa bile kayıt çiftlenmez.
+- **Gürültüye karşı akıllı uyarılar:** Olasılık puanı, lig filtresi ve askıya alınan bahislerin
+  ayıklanması ([tasarım kararları](#tasarım-kararları)).
+- **Tek komutla her yerde çalışır:** Sentetik veri üreticisi sayesinde demo için API anahtarı,
+  hesap ya da veri çekme gerekmez.
+- **Spark'sız test edilebilir:** Akışın asıl mantığı saf bir pandas fonksiyonu, birim testleriyle
+  saniyeler içinde doğrulanıyor.
+
+## Mimari
 
 ```mermaid
 flowchart LR
-    subgraph Sources
-        L["Live poller<br/>bookmaker bulletin"]
-        R["Replay<br/>Parquet snapshot archive"]
+    subgraph Kaynak
+        L["Canlı poller<br/>Nesine bülteni"]
+        R["Replay<br/>Parquet arşivi"]
     end
     subgraph Kafka["Apache Kafka (KRaft)"]
         T1[("odds.raw")]
@@ -55,14 +83,14 @@ flowchart LR
         T4[("odds.alerts")]
     end
     subgraph Spark["Spark Structured Streaming"]
-        Q1["bronze<br/>raw sink"]
-        Q2["movements<br/>stateful change detection"]
-        Q3["activity<br/>15-min windows + watermark"]
+        Q1["bronze<br/>ham kayıt"]
+        Q2["movements<br/>durum tutan değişim tespiti"]
+        Q3["activity<br/>15 dk pencere + watermark"]
         Q4["events<br/>upsert"]
     end
-    subgraph Storage
-        P[("Parquet lake<br/>bronze / silver / gold")]
-        DB[("PostgreSQL<br/>serving layer")]
+    subgraph Depolama
+        P[("Parquet gölü<br/>bronze / silver / gold")]
+        DB[("PostgreSQL<br/>serving katmanı")]
     end
     L --> T1 & T2
     R --> T1 & T2
@@ -72,23 +100,23 @@ flowchart LR
     Q2 --> P & DB
     T3 --> Q3 --> P & DB
     T2 --> Q4 --> DB
-    DB --> D["Streamlit dashboard"]
-    T4 -.-> X["downstream consumers<br/>(notifier, content generator)"]
+    DB --> D["Streamlit panel"]
+    T4 -.-> X["sonraki tüketiciler<br/>(Telegram, içerik üretici)"]
 ```
 
-| Component | Role | Key concepts |
+| Bileşen | Görevi | Öne çıkan kavramlar |
 |---|---|---|
-| **Producer** (Python, confluent-kafka) | Polls the bulletin (live) or replays a Parquet archive in time order; publishes only changed prices | idempotent producer, keyed messages, zstd compression |
-| **Kafka** | 4 topics. Key `event:market:outcome` keeps one outcome's history in one partition, in order. `events.raw` is log-compacted | partitioning, ordering guarantees, compaction, retention |
-| **Spark: movements** | Keeps `(open, last, n_changes, drift_alerted)` per outcome, emits a row per price change and flags alerts | `applyInPandasWithState`, RocksDB, `EventTimeTimeout`, checkpoints |
-| **Spark: activity** | Reads `odds.changes` back and aggregates 15-minute windows per market | tumbling windows, watermark, append mode |
-| **Parquet lake** | `bronze/odds` raw, `silver/odds_changes`, `gold/market_activity` | medallion architecture, partition pruning |
-| **PostgreSQL** | `events`, `odds_latest`, `odds_movements`, `alerts`, `market_activity` + views | serving layer, upserts, idempotency |
-| **Dashboard** (Streamlit) | Latest alerts, biggest movers, market activity, per-match price history; auto-refresh | |
+| **Producer** (Python, confluent-kafka) | Bülteni çeker (canlı) ya da bir Parquet arşivini zaman sırasıyla oynatır (replay). Sadece değişen oranları gönderir | idempotent producer, anahtarlı mesaj, zstd sıkıştırma |
+| **Kafka** | 4 topic. `maç:pazar:seçenek` anahtarı bir seçeneğin geçmişini tek partition'da ve sırayla tutar. `events.raw` compacted | partitioning, sıralama garantisi, compaction, retention |
+| **Spark: movements** | Her seçenek için `(açılış, son, değişim sayısı, drift uyarısı)` durumunu tutar, her değişimde satır üretir, uyarıları işaretler | `applyInPandasWithState`, RocksDB, `EventTimeTimeout`, checkpoint |
+| **Spark: activity** | `odds.changes`'i geri okuyup pazar başına 15 dakikalık pencereler hesaplar | tumbling window, watermark, append mode |
+| **Parquet gölü** | `bronze/odds` ham veri, `silver/odds_changes` değişimler, `gold/market_activity` özetler | medallion mimarisi, partition pruning |
+| **PostgreSQL** | `events`, `odds_latest`, `odds_movements`, `alerts`, `market_activity` ve görünümler | serving katmanı, upsert, idempotency |
+| **Panel** (Streamlit) | Son uyarılar, en çok oynayan oranlar, piyasa hareketliliği, maç bazlı oran geçmişi. Kendini yeniler | |
 
-## Quick start
+## Hızlı başlangıç
 
-Requires only [Docker Desktop](https://www.docker.com/products/docker-desktop/) (about 4 GB of free RAM).
+Gereken tek şey [Docker Desktop](https://www.docker.com/products/docker-desktop/) (yaklaşık 4 GB boş RAM).
 
 ```bash
 git clone https://github.com/BerkeKeklicek/verisantra-stream.git
@@ -96,132 +124,136 @@ cd verisantra-stream
 docker compose --profile replay up --build
 ```
 
-The first build takes a few minutes (the Spark image downloads Java and the Kafka connector).
+İlk derleme birkaç dakika sürer, çünkü Spark imajı Java'yı ve Kafka bağlantı paketini indirir.
 
-| Service | URL |
+| Servis | Adres |
 |---|---|
-| Dashboard | http://localhost:8501 |
-| Spark UI (Structured Streaming tab) | http://localhost:4040 |
-| PostgreSQL | `localhost:5432` · user / password / db: `verisantra` |
-| Kafka (from the host) | `localhost:29092` |
+| Panel | http://localhost:8501 |
+| Spark arayüzü (Structured Streaming sekmesi) | http://localhost:4040 |
+| PostgreSQL | `localhost:5432` · kullanıcı / şifre / veritabanı: `verisantra` |
+| Kafka (bilgisayardan erişim) | `localhost:29092` |
 
-The `replay` profile generates a synthetic archive (3 fictional leagues, 45 matches, fixed seed)
-and streams four days of price history into Kafka at 600× speed, about ten minutes end to end.
-Roughly one match in five receives a simulated "news shock", so alerts show up as they would on a
-real match day.
+`replay` profili kurgusal 3 lig ve 45 maçlık sentetik bir arşiv üretir (sabit seed ile her
+seferinde aynı veri). 4 günlük oran geçmişini 600 kat hızla, yaklaşık 10 dakikada Kafka'ya basar.
+Maçların yaklaşık beşte birine yapay bir "haber şoku" eklenmiştir, böylece uyarılar gerçek bir
+maç gününde olduğu gibi ortaya çıkar.
 
-Stop with `docker compose --profile replay down` (add `-v` to wipe Kafka, PostgreSQL and checkpoints).
+Durdurmak için `docker compose --profile replay down`. Kafka'yı, PostgreSQL'i ve checkpoint'leri
+de sıfırlamak için komutun sonuna `-v` ekle.
 
-### Run modes
+### Çalışma modları
 
-| Mode | Command | Source |
+| Mod | Komut | Veri kaynağı |
 |---|---|---|
-| Demo | `docker compose --profile replay up` | Synthetic archive, generated on start |
-| Live | `docker compose --profile live up` | Real pre-match bulletin, polled every `POLL_SECONDS` (default 120 s, minimum 60 s) |
-| Own archive | `docker compose --profile replay run --rm replay python -m vs_producer.replay --src /data/<folder> --speed 3600` | Any archive in the `odds/YYYY/MM/DD/HHMM.parquet` + `events/...` layout |
+| Demo | `docker compose --profile replay up` | Başlangıçta üretilen sentetik arşiv |
+| Canlı | `docker compose --profile live up` | Gerçek maç öncesi bülten, `POLL_SECONDS` aralıkla (varsayılan 120 sn, en az 60 sn) |
+| Kendi arşivin | `docker compose --profile replay run --rm replay python -m vs_producer.replay --src /data/<klasör> --speed 3600` | `odds/YYYY/MM/DD/HHMM.parquet` + `events/...` düzenindeki her arşiv |
 
-> On Windows **Git Bash**, prefix commands that contain container paths with `MSYS_NO_PATHCONV=1`,
-> otherwise `/data/...` is rewritten to a Windows path. PowerShell and cmd are not affected.
+> Windows'ta **Git Bash** kullanıyorsan konteyner yolu içeren komutların başına
+> `MSYS_NO_PATHCONV=1` ekle. Yoksa Git Bash `/data/...` yolunu Windows yoluna çevirir.
+> PowerShell ve cmd'de bu sorun yok.
 
-## How it works
+## Nasıl çalışır?
 
-1. **Ingest.** The producer flattens the bulletin into one `events.raw` message per match and one
-   `odds.raw` message per outcome of the tracked markets (1X2 and over/under 2.5 by default),
-   sending only prices that changed since the previous poll.
-2. **Bronze.** A Spark query writes every raw record to `lake/bronze/odds`, partitioned by day.
-3. **Detect movements.** The stream is grouped by `(event_id, market_id, outcome_no)`. For each
-   group Spark calls a Python function with the new rows and the state saved from earlier
-   micro-batches. It emits one row per real price change (plus the opening price), and marks:
-   - `step` – one change of at least **5 probability points**
-   - `drift` – at least **8 points** away from the opening price (once per outcome)
+1. **Veri alımı.** Producer bülteni düz satırlara çevirir: her maç için bir `events.raw` mesajı,
+   izlenen pazarlardaki (varsayılan: MS 1X2 ve 2,5 Alt/Üst) her seçenek için bir `odds.raw`
+   mesajı. Sadece önceki çekimden beri değişen oranlar gönderilir.
+2. **Bronze.** Bir Spark sorgusu her ham kaydı güne göre bölümlenmiş olarak `lake/bronze/odds`'a yazar.
+3. **Hareket tespiti.** Akış `(maç, pazar, seçenek)` üçlüsüne göre gruplanır. Spark her grup için
+   yeni satırları ve önceki micro-batch'lerden kalan hafızayı bir Python fonksiyonuna verir.
+   Fonksiyon her gerçek oran değişimi için (ve açılış oranı için) bir satır üretir ve şunları
+   işaretler:
+   - `step`: tek seferde en az **5 olasılık puanı** değişim
+   - `drift`: açılış oranından en az **8 puan** uzaklaşma (her seçenek için bir kez)
 
-   State that has not been updated for three days of event time is dropped by a timeout.
-4. **Fan out.** Each micro-batch is written to `lake/silver/odds_changes`, upserted into
-   PostgreSQL and published to `odds.changes` and `odds.alerts`.
-5. **Aggregate.** A second query consumes `odds.changes`, builds 15-minute event-time windows per
-   market (count of changes, events, average move, shortening vs drifting prices) and writes the
-   finalised windows to `lake/gold/market_activity` and PostgreSQL.
-6. **Serve.** The dashboard queries PostgreSQL views (`v_alerts`, `v_movers`) every few seconds.
+   3 gün (event time) boyunca güncellenmeyen hafıza, timeout ile silinir.
+4. **Dağıtım.** Her micro-batch `lake/silver/odds_changes`'e yazılır, PostgreSQL'e upsert edilir
+   ve `odds.changes` ile `odds.alerts` topic'lerine gönderilir.
+5. **Özetleme.** İkinci bir sorgu `odds.changes`'i okur ve pazar başına 15 dakikalık event-time
+   pencereleri hesaplar: değişim sayısı, maç sayısı, ortalama hareket, düşen ve yükselen oranlar.
+   Kesinleşen pencereler `lake/gold/market_activity`'ye ve PostgreSQL'e yazılır.
+6. **Sunum.** Panel birkaç saniyede bir PostgreSQL görünümlerini (`v_alerts`, `v_movers`) sorgular.
 
-![Price history of one match](docs/images/match-history.png)
+![Bir maçın oran geçmişi](docs/images/match-history.png)
 
-*Synthetic demo: a simulated news shock two hours before kick-off flips the home and away
-prices. Both outcomes raise `step` and `drift` alerts within the same micro-batch.*
+*Sentetik demo: maça iki saat kala yapay bir haber şoku ev sahibi ve deplasman oranlarını yer
+değiştiriyor. İki seçenek de aynı micro-batch'te `step` ve `drift` uyarısı veriyor.*
 
-## Design decisions
+## Tasarım kararları
 
-**Alerts in probability points, not price percent.** A long shot moving from 15.00 to 17.00 is a
-13 % price change but less than one point of implied probability (100 / odds). A favourite moving
-from 1.35 to 1.55 is 15 % and almost ten points. Points rank moves by how much the market's view
-actually changed.
+**Uyarılar oranın yüzdesiyle değil, olasılık puanıyla ölçülür.** 15,00'lik bir oranın 17,00'ye
+çıkması %13 değişimdir ama ima edilen olasılık (100 / oran) 1 puan bile oynamaz. 1,35'ten 1,55'e
+çıkan bir favori ise %15 değişmiştir ama olasılığı yaklaşık 10 puan düşer. Olasılık puanı,
+hareketleri piyasanın fikrinin gerçekten ne kadar değiştiğine göre sıralar.
 
-**Two stages connected by Kafka.** `movements` writes `odds.changes`; `activity` reads it.
-Each stage has its own checkpoint, can be restarted or replaced on its own, and other consumers
-can subscribe to the same topic.
+**İki aşama Kafka ile bağlanır.** `movements` aşaması `odds.changes`'e yazar, `activity` aşaması
+oradan okur. Her aşamanın kendi checkpoint'i var. Biri yeniden başlatılabilir ya da değiştirilebilir,
+diğer programlar da aynı topic'i dinleyebilir.
 
-**Idempotent sinks.** `foreachBatch` may re-run a micro-batch after a failure. Every PostgreSQL
-statement is an upsert or `ON CONFLICT DO NOTHING`, and `odds_latest` only accepts newer rows.
+**Yazımlar idempotent.** `foreachBatch`, bir hatadan sonra aynı micro-batch'i yeniden
+çalıştırabilir. Her PostgreSQL komutu upsert ya da `ON CONFLICT DO NOTHING`. `odds_latest` sadece
+daha yeni satırları kabul eder.
 
-**Pure logic, thin Spark wrapper.** `spark/jobs/movement.py` has no Spark dependency, so the core
-behaviour is unit-tested in seconds without Java, Kafka or Docker.
+**Mantık saf, Spark sadece ince bir kabuk.** `spark/jobs/movement.py` Spark'a bağımlı değil. Asıl
+davranış Java, Kafka ya da Docker olmadan, saniyeler içinde birim testleriyle doğrulanıyor.
 
-**Suspended markets.** The bookmaker shows 1.00 while a market is suspended. That is not a price,
-so those rows are skipped and leave the state untouched.
+**Askıya alınan bahisler.** Nesine bir bahsi askıya alınca oranı 1,00 gösterir. Bu bir fiyat
+değildir, bu satırlar atlanır ve hafızayı değiştirmez.
 
-**Replay keeps event time.** Archived timestamps are not rewritten. Windows and watermarks behave
-exactly as on the original day, only faster.
+**Replay gerçek zamanı korur.** Arşivdeki zaman damgaları değiştirilmez. Pencereler ve
+watermark'lar orijinal gündeki gibi davranır, sadece daha hızlı.
 
-## Results on real data
+## Gerçek veriyle sonuçlar
 
-The pipeline was run on one month (10 Nov – 11 Dec 2026) of real bulletin snapshots, with about
-8,000 matches and 200,000 price rows in the tracked markets. The raw data is not part of this repository.
+Sistem bir aylık (10 Kasım - 11 Aralık 2026) gerçek bülten snapshot'larıyla çalıştırıldı:
+yaklaşık 8.000 maç ve izlenen pazarlarda 200.000 oran satırı. Ham veri bu repoda yer almıyor.
 
-| Configuration | Matches | Price changes | Alerts |
+| Ayar | Maç | Oran değişimi | Uyarı |
 |---|---:|---:|---:|
-| All leagues, alerts in price percent (8 % / 15 %) | 7,987 | 160,328 | 18,072 |
-| Six top leagues, probability points (5 / 8), suspended prices skipped | 240 | 14,224 | **71** |
+| Bütün ligler, yüzde eşiği (%8 / %15) | 7.987 | 160.328 | 18.072 |
+| 6 büyük lig, olasılık puanı (5 / 8), askı oranları hariç | 240 | 14.224 | **71** |
 
-The strongest alert of the month was a Bundesliga match 30 minutes before kick-off: the home
-win price drifted from 1.35 to 1.55 (−9.6 points) while the goal market moved the same way, the
-typical footprint of late team news.
+Ayın en güçlü uyarısı, maça 30 dakika kala bir Bundesliga maçında geldi: ev sahibinin oranı
+1,35'ten 1,55'e çıktı (−9,6 puan), gol pazarı da aynı anda aynı yöne oynadı. Bu, son dakika
+kadro haberinin tipik izidir.
 
-## Configuration
+## Yapılandırma
 
-Copy `.env.example` to `.env` to override the defaults. No secrets are required.
+Varsayılanları değiştirmek için `.env.example` dosyasını `.env` olarak kopyala. Gizli bilgi gerekmez.
 
-| Variable | Default | Description |
+| Değişken | Varsayılan | Açıklama |
 |---|---|---|
-| `MARKETS` | `1,12` | Market type ids to track (1 = match result 1X2, 12 = over/under 2.5) |
-| `LEAGUES` | empty (all) | League names to track, separated by `\|` |
-| `ALERT_STEP_PP` | `5` | Single change, in implied-probability points, that raises a `step` alert |
-| `ALERT_DRIFT_PP` | `8` | Distance from the opening price that raises a `drift` alert |
-| `POLL_SECONDS` | `120` | Live mode polling interval (minimum 60) |
-| `REPLAY_SPEED` | `600` | Replay speed relative to real time |
+| `MARKETS` | `1,12` | İzlenen pazar tipleri (1 = MS 1X2, 12 = 2,5 Alt/Üst) |
+| `LEAGUES` | boş (hepsi) | İzlenecek ligler, Nesine'deki tam adlarıyla, `\|` ile ayrılmış |
+| `ALERT_STEP_PP` | `5` | `step` uyarısı için tek seferlik değişim (olasılık puanı) |
+| `ALERT_DRIFT_PP` | `8` | `drift` uyarısı için açılıştan uzaklık (olasılık puanı) |
+| `POLL_SECONDS` | `120` | Canlı modda iki çekim arası süre (en az 60) |
+| `REPLAY_SPEED` | `600` | Replay hızı (gerçek zamanın kaç katı) |
 
-## Project structure
+## Proje yapısı
 
 ```
 verisantra-stream/
-├── docker-compose.yml      Kafka, PostgreSQL, Spark, dashboard, producers
-├── kafka/                  topic creation script
+├── docker-compose.yml      Kafka, PostgreSQL, Spark, panel, producer'lar
+├── kafka/                  topic oluşturma betiği
 ├── producer/vs_producer/
-│   ├── live.py             live poller
-│   ├── replay.py           archive replay
-│   ├── sample.py           deterministic synthetic archive
-│   ├── nesine.py           bulletin parsing
-│   ├── archive.py          Parquet snapshot layout
-│   └── config.py           settings, league filter
+│   ├── live.py             canlı poller
+│   ├── replay.py           arşiv oynatıcı
+│   ├── sample.py           sentetik arşiv üreticisi
+│   ├── nesine.py           bülten ayrıştırma
+│   ├── archive.py          Parquet snapshot düzeni
+│   └── config.py           ayarlar, lig filtresi
 ├── spark/jobs/
-│   ├── stream_odds.py      the four streaming queries
-│   ├── movement.py         per-outcome state logic (pure pandas)
-│   └── pg.py               idempotent PostgreSQL writes
-├── db/init.sql             serving-layer schema and views
-├── dashboard/app.py        Streamlit dashboard
-├── tests/                  pytest suite
-└── docs/                   architecture guide (Turkish) and images
+│   ├── stream_odds.py      dört streaming sorgusu
+│   ├── movement.py         seçenek başına durum mantığı (saf pandas)
+│   └── pg.py               idempotent PostgreSQL yazımları
+├── db/init.sql             serving katmanı şeması ve görünümler
+├── dashboard/app.py        Streamlit panel
+├── tests/                  pytest testleri
+└── docs/                   ayrıntılı mimari rehberi ve görseller
 ```
 
-## Testing
+## Testler
 
 ```bash
 python -m venv .venv
@@ -229,24 +261,27 @@ python -m venv .venv
 .venv/Scripts/python -m pytest -q
 ```
 
-The suite covers bulletin parsing, change filtering, the league filter, the synthetic generator
-and the state machine (opening price, step and drift alerts, long shots, suspended markets,
-late rows, state carried across micro-batches).
+Testler bülten ayrıştırmayı, değişim filtresini, lig filtresini, sentetik veri üreticisini ve
+durum mantığını kapsıyor: açılış oranı, step ve drift uyarıları, yüksek oranlar, askıya alınan
+bahisler, geç gelen veri ve micro-batch'ler arasında taşınan hafıza.
 
-## Roadmap
+## Yol haritası
 
-- [ ] Telegram notifier consuming `odds.alerts`
-- [ ] Stream-stream join with sharp-market odds for real-time expected value
-- [ ] Compaction job for the small-file problem in the bronze and silver layers
-- [ ] Automatic social-media graphics from alerts
+- [ ] `odds.alerts` topic'ini dinleyip Telegram'a uyarı gönderen consumer
+- [ ] Keskin (sharp) piyasa oranlarıyla stream-stream join: anlık beklenen değer
+- [ ] Bronze ve silver katmanlarındaki küçük dosya problemi için compaction işi
+- [ ] Uyarılardan otomatik sosyal medya görseli
 
-## Disclaimer
+## Ayrıntılı rehber
 
-This is a data-engineering project. It analyses price movements and is not a betting-advice
-service. Real bookmaker data is not redistributed: the repository ships only code and a
-synthetic data generator.
+Projeyi hiç bilmeyen biri için baştan sona yazılmış anlatım, bütün kavramlar ve bir oranın
+sistemdeki yolculuğu için: **[docs/MIMARI.md](docs/MIMARI.md)**
+
+## Lisans
+
+[MIT](LICENSE)
 
 ---
 
-Built for a Big Data Analytics course. A detailed walkthrough in Turkish is available in
-[docs/MIMARI.md](docs/MIMARI.md).
+Bu proje bir veri mühendisliği çalışmasıdır, bahis tavsiyesi vermez. Gerçek bahis verisi
+dağıtılmaz: repoda sadece kod ve sentetik veri üreticisi bulunur.

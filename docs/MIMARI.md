@@ -299,9 +299,9 @@ Sonuç: altı lig için ayda 71, yani günde ortalama 2-3 anlamlı uyarı.
 | Lig filtresi ilk snapshot'larda hiç maç geçirmedi | Hata değildi: 10-11 Kasım milli maç arasıydı, 6 ligde maç yoktu | Beklemek yeterliydi |
 | 18 bin uyarı | Yukarıdaki üç gürültü kaynağı | Olasılık puanı, lig filtresi, askı oranı kuralı |
 
-## 9. Dersle bağlantısı (Büyük Veri Analitiği)
+## 9. Hangi kavram projede nerede?
 
-| Ders konusu | Projede nerede |
+| Kavram | Projede nerede |
 |---|---|
 | Mesaj kuyrukları, publish/subscribe | Kafka topic'leri, producer ve consumer'lar |
 | Partitioning, sıralama garantisi | `maç:pazar:seçenek` anahtarı |
