@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS odds_latest (
     open_odds      DOUBLE PRECISION NOT NULL,
     odds           DOUBLE PRECISION NOT NULL,
     pct_from_open  DOUBLE PRECISION NOT NULL,
+    pp_from_open   DOUBLE PRECISION NOT NULL,   -- implied-probability points vs opening price
     n_changes      INTEGER NOT NULL,
     updated_at     TIMESTAMPTZ NOT NULL,
     PRIMARY KEY (event_id, market_id, outcome_no)
@@ -39,6 +40,8 @@ CREATE TABLE IF NOT EXISTS odds_movements (
     odds           DOUBLE PRECISION NOT NULL,
     pct_change     DOUBLE PRECISION,
     pct_from_open  DOUBLE PRECISION NOT NULL,
+    pp_change      DOUBLE PRECISION,
+    pp_from_open   DOUBLE PRECISION NOT NULL,
     PRIMARY KEY (event_id, market_id, outcome_no, snapshot_ts)
 );
 CREATE INDEX IF NOT EXISTS odds_movements_ts ON odds_movements (snapshot_ts);
@@ -55,6 +58,8 @@ CREATE TABLE IF NOT EXISTS alerts (
     open_odds      DOUBLE PRECISION NOT NULL,
     pct_change     DOUBLE PRECISION,
     pct_from_open  DOUBLE PRECISION NOT NULL,
+    pp_change      DOUBLE PRECISION,
+    pp_from_open   DOUBLE PRECISION NOT NULL,
     PRIMARY KEY (event_id, market_id, outcome_no, snapshot_ts)
 );
 CREATE INDEX IF NOT EXISTS alerts_ts ON alerts (snapshot_ts DESC);
@@ -91,7 +96,7 @@ SELECT a.snapshot_ts,
        e.kickoff,
        ROUND(EXTRACT(EPOCH FROM (e.kickoff - a.snapshot_ts)) / 60) AS minutes_to_kickoff,
        COALESCE(l.label, a.mtid || '/' || a.outcome_no) AS outcome,
-       a.kind, a.open_odds, a.prev_odds, a.odds, a.pct_change, a.pct_from_open,
+       a.kind, a.open_odds, a.prev_odds, a.odds, a.pct_change, a.pct_from_open, a.pp_change, a.pp_from_open,
        a.event_id, a.market_id, a.outcome_no
 FROM alerts a
 LEFT JOIN events e USING (event_id)
@@ -103,7 +108,7 @@ SELECT o.updated_at,
        e.home || ' - ' || e.away AS match,
        e.kickoff,
        COALESCE(l.label, o.mtid || '/' || o.outcome_no) AS outcome,
-       o.open_odds, o.odds, o.pct_from_open, o.n_changes,
+       o.open_odds, o.odds, o.pct_from_open, o.pp_from_open, o.n_changes,
        o.event_id, o.market_id, o.outcome_no
 FROM odds_latest o
 LEFT JOIN events e USING (event_id)

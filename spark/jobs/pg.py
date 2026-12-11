@@ -72,36 +72,38 @@ def write_changes(pdf: pd.DataFrame) -> None:
     """odds_latest (upsert, newest wins), odds_movements and alerts (insert once)."""
     latest = pdf.sort_values("snapshot_ts").drop_duplicates(["event_id", "market_id", "outcome_no"], keep="last")
     latest_rows = [(int(r.event_id), int(r.market_id), int(r.outcome_no), int(r.mtid), _num(r.sov),
-                    float(r.open_odds), float(r.odds), float(r.pct_from_open), int(r.n_changes), _ts(r.snapshot_ts))
+                    float(r.open_odds), float(r.odds), float(r.pct_from_open), float(r.pp_from_open),
+                    int(r.n_changes), _ts(r.snapshot_ts))
                    for r in latest.itertuples(index=False)]
     # every emitted row, the opening price included (prev_odds NULL), so charts start at the open
     move_rows = [(_ts(r.snapshot_ts), int(r.event_id), int(r.market_id), int(r.outcome_no), int(r.mtid),
-                  _num(r.prev_odds), float(r.odds), _num(r.pct_change), float(r.pct_from_open))
+                  _num(r.prev_odds), float(r.odds), _num(r.pct_change), float(r.pct_from_open),
+                  _num(r.pp_change), float(r.pp_from_open))
                  for r in pdf.itertuples(index=False)]
     alerts = pdf[pdf["alert_kind"].notna()]
     alert_rows = [(_ts(r.snapshot_ts), int(r.event_id), int(r.market_id), int(r.outcome_no), int(r.mtid),
                    r.alert_kind, _num(r.prev_odds), float(r.odds), float(r.open_odds), _num(r.pct_change),
-                   float(r.pct_from_open))
+                   float(r.pct_from_open), _num(r.pp_change), float(r.pp_from_open))
                   for r in alerts.itertuples(index=False)]
 
     with connect() as conn, conn.cursor() as cur:
         execute_values(cur, """
             INSERT INTO odds_latest (event_id, market_id, outcome_no, mtid, sov, open_odds, odds,
-                                     pct_from_open, n_changes, updated_at)
+                                     pct_from_open, pp_from_open, n_changes, updated_at)
             VALUES %s
             ON CONFLICT (event_id, market_id, outcome_no) DO UPDATE SET
-              odds = EXCLUDED.odds, pct_from_open = EXCLUDED.pct_from_open,
+              odds = EXCLUDED.odds, pct_from_open = EXCLUDED.pct_from_open, pp_from_open = EXCLUDED.pp_from_open,
               n_changes = EXCLUDED.n_changes, updated_at = EXCLUDED.updated_at
             WHERE odds_latest.updated_at <= EXCLUDED.updated_at""", latest_rows)
         if move_rows:
             execute_values(cur, """
                 INSERT INTO odds_movements (snapshot_ts, event_id, market_id, outcome_no, mtid,
-                                            prev_odds, odds, pct_change, pct_from_open)
+                                            prev_odds, odds, pct_change, pct_from_open, pp_change, pp_from_open)
                 VALUES %s ON CONFLICT DO NOTHING""", move_rows)
         if alert_rows:
             execute_values(cur, """
                 INSERT INTO alerts (snapshot_ts, event_id, market_id, outcome_no, mtid, kind,
-                                    prev_odds, odds, open_odds, pct_change, pct_from_open)
+                                    prev_odds, odds, open_odds, pct_change, pct_from_open, pp_change, pp_from_open)
                 VALUES %s ON CONFLICT DO NOTHING""", alert_rows)
 
 

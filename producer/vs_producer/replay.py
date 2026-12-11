@@ -18,7 +18,7 @@ from pathlib import Path
 import pandas as pd
 
 from vs_producer.archive import EVENT_COLUMNS, ODDS_COLUMNS, iter_snapshots, to_records
-from vs_producer.config import TOPIC_EVENTS, TOPIC_ODDS, tracked_markets
+from vs_producer.config import TOPIC_EVENTS, TOPIC_ODDS, LeagueFilter, tracked_leagues, tracked_markets
 from vs_producer.kafka_io import make_producer, send_all, wait_for_kafka
 from vs_producer.nesine import odds_key
 
@@ -34,6 +34,9 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
 
     markets = tracked_markets()
+    leagues = LeagueFilter(tracked_leagues())
+    if leagues.leagues:
+        log.info("tracking %d leagues: %s", len(leagues.leagues), ", ".join(sorted(leagues.leagues)))
     wait_for_kafka()
     producer = make_producer()
     prev = None
@@ -46,8 +49,10 @@ def main() -> None:
         prev = now
         if not odds.empty:
             odds = odds[odds["mtid"].isin(markets)]
-        n_ev = send_all(producer, TOPIC_EVENTS, to_records(events, EVENT_COLUMNS), key=lambda r: str(r["event_id"]))
-        n_odds = send_all(producer, TOPIC_ODDS, to_records(odds, ODDS_COLUMNS), key=odds_key)
+        event_recs = leagues.events(to_records(events, EVENT_COLUMNS))
+        odds_recs = leagues.odds(to_records(odds, ODDS_COLUMNS))
+        n_ev = send_all(producer, TOPIC_EVENTS, event_recs, key=lambda r: str(r["event_id"]))
+        n_odds = send_all(producer, TOPIC_ODDS, odds_recs, key=odds_key)
         total += n_odds
         log.info("%s: %d events, %d odds rows (total %d)", snap, n_ev, n_odds, total)
     log.info("replay finished: %d odds rows", total)

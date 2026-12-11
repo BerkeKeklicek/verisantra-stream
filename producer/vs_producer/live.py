@@ -12,7 +12,7 @@ import time
 from datetime import datetime, timezone
 from typing import Dict
 
-from vs_producer.config import TOPIC_EVENTS, TOPIC_ODDS, env_int, tracked_markets
+from vs_producer.config import TOPIC_EVENTS, TOPIC_ODDS, LeagueFilter, env_int, tracked_leagues, tracked_markets
 from vs_producer.kafka_io import make_producer, send_all, wait_for_kafka
 from vs_producer.nesine import changed_only, fetch_bulletin, odds_key, parse_bulletin
 
@@ -28,6 +28,7 @@ def main() -> None:
 
     interval = max(MIN_POLL_SECONDS, env_int("POLL_SECONDS", 120))
     markets = tracked_markets()
+    leagues = LeagueFilter(tracked_leagues())
     wait_for_kafka()
     producer = make_producer()
     last_odds: Dict[str, float] = {}
@@ -38,6 +39,8 @@ def main() -> None:
         try:
             now = datetime.now(timezone.utc)
             events, odds = parse_bulletin(fetch_bulletin(), now, markets)
+            events = leagues.events(events)
+            odds = leagues.odds(odds)
             new_odds = changed_only(odds, last_odds)
             new_events = []
             for ev in events:

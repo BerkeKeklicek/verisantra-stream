@@ -38,8 +38,9 @@ log = logging.getLogger("stream_odds")
 KAFKA = os.getenv("KAFKA_BOOTSTRAP", "localhost:29092")
 LAKE = os.getenv("LAKE_DIR", "data/lake")
 CKPT = os.getenv("CHECKPOINT_DIR", "data/checkpoints")
-STEP_PCT = float(os.getenv("ALERT_STEP_PCT", "8"))
-DRIFT_PCT = float(os.getenv("ALERT_DRIFT_PCT", "15"))
+# alert thresholds in implied-probability points (see movement.py)
+STEP_PP = float(os.getenv("ALERT_STEP_PP", "5"))
+DRIFT_PP = float(os.getenv("ALERT_DRIFT_PP", "8"))
 STATE_TTL_MS = 3 * 24 * 3600 * 1000   # forget an outcome 3 days (event time) after its last update
 TRIGGER = os.getenv("TRIGGER_INTERVAL", "10 seconds")
 
@@ -74,6 +75,8 @@ CHANGE_SCHEMA = StructType([
     StructField("open_odds", DoubleType()),
     StructField("pct_change", DoubleType()),
     StructField("pct_from_open", DoubleType()),
+    StructField("pp_change", DoubleType()),
+    StructField("pp_from_open", DoubleType()),
     StructField("n_changes", IntegerType()),
     StructField("alert_kind", StringType()),
 ])
@@ -161,7 +164,7 @@ def detect(key: Tuple, batches: Iterator[pd.DataFrame], state: GroupState) -> It
         return
     prev = tuple(state.get) if state.exists else None
     rows = pd.concat(list(batches), ignore_index=True)
-    out, new_state = process_group(rows, prev, STEP_PCT, DRIFT_PCT)
+    out, new_state = process_group(rows, prev, STEP_PP, DRIFT_PP)
     if new_state is not None:
         state.update(new_state)
         state.setTimeoutTimestamp(new_state[2] + STATE_TTL_MS)

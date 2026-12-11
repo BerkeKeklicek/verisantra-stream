@@ -116,8 +116,19 @@ python -m venv .venv && .venv/Scripts/pip install -r requirements-dev.txt   # Li
 | `MARKETS` | `1,12` | İzlenen Nesine pazar tipleri (1 = MS 1X2, 12 = 2,5 Alt/Üst) |
 | `POLL_SECONDS` | `120` | Canlı modda iki çekim arası süre |
 | `REPLAY_SPEED` | `600` | Replay hızı (gerçek zamanın kaç katı) |
-| `ALERT_STEP_PCT` | `8` | Tek seferde en az bu kadar % değişim → `step` uyarısı |
-| `ALERT_DRIFT_PCT` | `15` | Açılıştan bu yana en az bu kadar % sapma → `drift` uyarısı (seçenek başına bir kez) |
+| `ALERT_STEP_PP` | `5` | Tek seferde en az bu kadar **olasılık puanı** değişim → `step` uyarısı |
+| `ALERT_DRIFT_PP` | `8` | Açılıştan bu yana en az bu kadar puan sapma → `drift` uyarısı (seçenek başına bir kez) |
+| `LEAGUES` | boş (hepsi) | İzlenecek ligler, Nesine'deki tam adlarıyla, `\|` ile ayrılmış |
+
+### Uyarılar neden olasılık puanıyla ölçülüyor?
+
+Oranın yüzde değişimi yanıltıcıdır. 15,00'lik bir oranın 17,00'ye çıkması %13 değişimdir ama
+ima edilen olasılık (100 / oran) sadece 6,7'den 5,9'a iner, yani 1 puan bile oynamaz. Buna karşılık
+1,35'ten 1,55'e çıkan bir favori %15 değişmiştir, ama olasılığı 74'ten 64,5'e iner: yaklaşık 10 puan.
+
+Gerçek bir aylık arşivde yüzde eşikleriyle (%8 / %15) 18 bin uyarı çıktı, çoğu alt liglerdeki ve
+yüksek oranlardaki gürültüydü. Olasılık puanı eşikleri (5 / 8) ve 6 büyük lig filtresiyle uyarılar
+gerçekten piyasanın fikrinin değiştiği anlara iniyor.
 
 ## Klasörler
 

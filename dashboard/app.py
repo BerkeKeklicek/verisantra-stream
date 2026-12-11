@@ -48,15 +48,19 @@ def live_panel() -> None:
     left, right = st.columns([3, 2])
     with left:
         st.subheader("Son uyarılar")
-        alerts = query("""SELECT snapshot_ts, league_name, match, outcome, kind, open_odds, prev_odds, odds,
-                                 pct_change, pct_from_open, minutes_to_kickoff
+        alerts = query("""SELECT to_char(snapshot_ts, 'DD.MM HH24:MI') AS zaman, league_name AS lig, match AS mac,
+                                 outcome AS secim, kind AS tur, open_odds AS acilis, prev_odds AS onceki,
+                                 odds AS oran, pp_change AS puan_degisim, pp_from_open AS puan_acilistan,
+                                 ROUND(minutes_to_kickoff / 60.0, 1) AS saat_kala
                           FROM v_alerts ORDER BY snapshot_ts DESC LIMIT 25""")
         st.dataframe(alerts, hide_index=True, use_container_width=True)
     with right:
         st.subheader("Açılıştan beri en çok oynayanlar")
-        movers = query("""SELECT match, outcome, open_odds, odds, pct_from_open
+        st.caption("puan = ima edilen olasılıktaki değişim (100 / oran). + ise piyasa bu sonuca daha çok inanıyor.")
+        movers = query("""SELECT match AS mac, outcome AS secim, open_odds AS acilis, odds AS oran,
+                                 pp_from_open AS puan
                           FROM v_movers WHERE kickoff > %s
-                          ORDER BY ABS(pct_from_open) DESC LIMIT 15""", (clock,))
+                          ORDER BY ABS(pp_from_open) DESC LIMIT 15""", (clock,))
         st.dataframe(movers, hide_index=True, use_container_width=True)
 
     st.subheader("Piyasa hareketliliği (15 dk pencereler)")
@@ -71,7 +75,7 @@ def match_panel() -> None:
     st.subheader("Maç oran geçmişi")
     matches = query("""SELECT e.event_id, e.home || ' - ' || e.away || ' (' || to_char(e.kickoff, 'DD.MM HH24:MI') || ')'
                               AS label
-                       FROM events e JOIN (SELECT event_id, MAX(ABS(pct_from_open)) AS m FROM odds_latest
+                       FROM events e JOIN (SELECT event_id, MAX(ABS(pp_from_open)) AS m FROM odds_latest
                                            GROUP BY event_id) o USING (event_id)
                        ORDER BY o.m DESC LIMIT 200""")
     if matches.empty:
