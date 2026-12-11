@@ -1,0 +1,6 @@
+# Local unit tests (no Docker, no Spark, no Kafka needed): pytest
+pandas==2.2.3
+pyarrow==18.1.0
+numpy==2.1.3
+requests==2.32.3
+pytest==8.3.4
